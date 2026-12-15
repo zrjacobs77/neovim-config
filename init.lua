@@ -20,11 +20,15 @@ local colors = {
   teal = "#94E2D5",
   peach = "#FAB387",
   overlay = "#9399B2",
+  crust = "#11111b",
+  base = "#1e1e2e",
+  mantle = "#181825",
+  surface = "#313244",
 }
 
 local bg = vim.g.neovide and colors.blue or "none"
 vim.api.nvim_set_hl(0, "Normal", { fg = colors.white, bg = bg })
-vim.g.neovide_opacity = 0.85
+vim.g.neovide_opacity = 0.7
 
 -- Text ---
 -- Variables
@@ -66,9 +70,9 @@ vim.api.nvim_set_hl(0, "String", { fg = colors.green, bg = bg })
 -- LSP Setup
 vim.api.nvim_create_autocmd('LspAttach', {
   callback = function(event)
-    vim.bo[event.buf].autocomplete = false
-    vim.lsp.completion.enable(true, event.data.client_id, event.buf, { autotrigger = true })
-    vim.keymap.set('n', 'gd', vim.lsp.buf.definition, { buffer = event.buf, desc = 'LSP: go to definition' })
+    vim.bo[event.buf].autocomplete = false -- disable regular auto-complete, rely on lsp completions
+    vim.lsp.completion.enable(true, event.data.client_id, event.buf, { autotrigger = true }) -- enables lsp completions.
+    vim.keymap.set('n', 'gd', vim.lsp.buf.definition, { buffer = event.buf, desc = 'LSP: go to definition' }) -- use lsp gd
   end
 })
 
@@ -148,40 +152,36 @@ vim.lsp.config('nushell', {
 vim.lsp.enable({ 'nushell', 'roslyn', 'rust-analyzer', 'luals' })
 
 -- Settings
+vim.opt.laststatus     = 3
 vim.opt.winborder      = 'rounded'
 vim.opt.number         = true
 vim.opt.relativenumber = true
 vim.opt.cursorcolumn   = false
 vim.opt.wrap           = false
-vim.opt.showmode    = false
-vim.opt.swapfile    = false
-vim.opt.tabstop     = 4
-vim.opt.shiftwidth  = 4
-vim.opt.expandtab   = true
-vim.opt.foldmethod = 'expr'
-vim.opt.foldexpr = 'v:lua.vim.treesitter.foldexpr()'
-vim.opt.foldenable = false
-vim.opt.foldlevel = 100
-vim.opt.fillchars = { eob = " " }
-vim.api.nvim_create_autocmd('FileType', {
-  pattern = 'directory',
-  callback = function(event)
-    vim.bo[event.buf].bufhidden = 'delete'
-    vim.bo[event.buf].buflisted = false
-  end,
-})
+vim.opt.showmode       = false
+vim.opt.swapfile       = false
+vim.opt.tabstop        = 4
+vim.opt.shiftwidth     = 4
+vim.opt.expandtab      = true
+vim.opt.foldmethod     = 'expr'
+vim.opt.foldexpr       = 'v:lua.vim.treesitter.foldexpr()'
+vim.opt.foldenable     = false
+vim.opt.foldlevel      = 100
+vim.opt.fillchars      = { eob = " " }
 
 -- Terminal dock
 local termBuf = -1
 local termWin = -1
 vim.api.nvim_create_user_command('Term', function()
   if not vim.api.nvim_buf_is_valid(termBuf) then
+      -- Create the buffer, start nushell
       termBuf = vim.api.nvim_create_buf(false, false)
       vim.api.nvim_buf_call(termBuf, function()
         vim.fn.jobstart({ 'nu' }, { term = true })
       end)
   end
   if not vim.api.nvim_win_is_valid(termWin) then
+      -- If window ins't open, create it with the terminal buffer
       termWin = vim.api.nvim_open_win(termBuf, true, { split = "below", height = 15,  })
       vim.api.nvim_set_option_value('number', false, { win = termWin, scope = 'local' })
       vim.api.nvim_set_option_value('relativenumber', false, { win = termWin, scope = 'local' })
@@ -193,35 +193,190 @@ vim.api.nvim_create_user_command('Term', function()
   end
 end, {})
 
+-- Directory
+vim.api.nvim_create_autocmd('FileType', {
+  pattern = 'directory',
+  callback = function(args)
+    -- This prevents the directory buffers from being seen as a normal buffer and persisting after you leave it.
+    -- without this navigating through the file system opens a lot of buffers.
+    vim.bo[args.buf].bufhidden = 'delete'
+    vim.bo[args.buf].buflisted = false
+
+    -- Keymaps for the directory system
+    local map = vim.keymap.set
+    -- Escape closes the directory
+    map('n', '<esc>', function() vim.api.nvim_win_set_buf(0, vim.fn.bufnr('#')) end, { buffer = args.buf, desc = 'Close Directory' })
+    map('n', 'l',    '<Plug>(nvim-dir-open)', { buffer = args.buf, desc = 'Close Directory' })
+    map('n', '<CR>', '<Plug>(nvim-dir-open)', { buffer = args.buf, desc = 'Close Directory' })
+    map('n', 'h',    '<Plug>(nvim-dir-up)',   { buffer = args.buf, desc = 'Close Directory' })
+    map('n', '-',    '<Plug>(nvim-dir-up)',   { buffer = args.buf, desc = 'Close Directory' })
+    map('n', 'c', function()
+        local input = vim.fn.input('Create file: ')
+        if input == nil or input == '' then return end
+        vim.fn.writefile({}, input)
+        vim.cmd.edit()
+    end, { buffer = args.buf, desc = 'Create File' })
+    map('n', 'f', function()
+        local input = vim.fn.input('Create folder: ')
+        if input == nil or input == '' then return end
+        vim.fn.mkdir(input, 'p')
+        vim.cmd.edit()
+    end, { buffer = args.buf, desc = 'Create File/Directory' })
+    map('n', '<C-d>', function()
+        local input = vim.api.nvim_get_current_line()
+        vim.fn.delete(input, 'rf')
+        vim.cmd.edit()
+    end, { buffer = args.buf, desc = 'Create File/Directory' })
+    end,
+})
+
+-- Statusline
+vim.api.nvim_set_hl(0, "Basic", {
+    fg = colors.white,
+    bg = colors.crust,
+})
+vim.api.nvim_set_hl(0, "File", {
+    fg = colors.sky,
+    bg = colors.surface,
+})
+vim.api.nvim_set_hl(0, "LeftIcon", {
+    fg = colors.sky,
+    bg = colors.blue,
+})
+vim.api.nvim_set_hl(0, "StatusLineModeNormal", {
+    fg = colors.blue,
+    bg = colors.sky,
+})
+vim.api.nvim_set_hl(0, "StatusLineModeInsert", {
+    fg = colors.blue,
+    bg = colors.green,
+})
+vim.api.nvim_set_hl(0, "StatusLineModeCommand", {
+    fg = colors.blue,
+    bg = colors.peach,
+})
+vim.api.nvim_set_hl(0, "StatusLineModeVisual", {
+    fg = colors.blue,
+    bg = colors.yellow,
+})
+vim.api.nvim_set_hl(0, "StatusLineModePending", {
+    fg = colors.blue,
+    bg = colors.teal,
+})
+vim.api.nvim_set_hl(0, "StatusLineModeReplace", {
+    fg = colors.blue,
+    bg = colors.red,
+})
+vim.api.nvim_set_hl(0, "StatuslineModeSeparatorNormal", {
+    fg = colors.sky,
+    bg = colors.surface,
+})
+vim.api.nvim_set_hl(0, "StatuslineModeSeparatorInsert", {
+    fg = colors.green,
+    bg = colors.surface,
+})
+vim.api.nvim_set_hl(0, "StatuslineModeSeparatorVisual", {
+    fg = colors.yellow,
+    bg = colors.surface,
+})
+vim.api.nvim_set_hl(0, "StatuslineModeSeparatorCommand", {
+    fg = colors.peach,
+    bg = colors.surface,
+})
+vim.api.nvim_set_hl(0, "StatuslineModeSeparatorPending", {
+    fg = colors.teal,
+    bg = colors.surface,
+})
+vim.api.nvim_set_hl(0, "StatuslineModeSeparatorReplace", {
+    fg = colors.red,
+    bg = colors.surface,
+})
+vim.api.nvim_set_hl(0, "StatuslineFileSeparator", {
+    fg = colors.surface,
+    bg = colors.crust,
+})
+
+local function get_mode()
+    local mode_settings = {
+        ["n"] = { name = "NORMAL", hl = "Normal" },
+        ["no"] = { name = "OP-PENDING", hl = "Pending" },
+        ["nov"] = { name = "OP-PENDING", hl = "Pending" },
+        ["noV"] = { name = "OP-PENDING", hl = "Pending" },
+        ["no\22"] = { name = "OP-PENDING", hl = "Pending" },
+        ["niI"] = { name = "NORMAL", hl = "Normal" },
+        ["niR"] = { name = "NORMAL", hl = "Normal" },
+        ["niV"] = { name = "NORMAL", hl = "Normal" },
+        ["nt"] = { name = "NORMAL", hl = "Normal" },
+        ["ntT"] = { name = "NORMAL", hl = "Normal" },
+        ["v"] = { name = "VISUAL", hl = "Visual" },
+        ["vs"] = { name = "VISUAL", hl = "Visual" },
+        ["V"] = { name = "V-LINE", hl = "Visual" },
+        ["Vs"] = { name = "V-LINE", hl = "Visual" },
+        ["\22"] = { name = "V-BLOCK", hl = "Visual" },
+        ["\22s"] = { name = "V-BLOCK", hl = "Visual" },
+        ["s"] = { name = "SELECT", hl = "Insert" },
+        ["S"] = { name = "S-LINE", hl = "Normal" },
+        ["\19"] = { name = "S-BLOCK", hl = "Normal" },
+        ["i"] = { name = "INSERT", hl = "Insert" },
+        ["ic"] = { name = "INSERT", hl = "Insert" },
+        ["ix"] = { name = "INSERT", hl = "Insert" },
+        ["R"] = { name = "REPLACE", hl = "Replace" },
+        ["Rc"] = { name = "REPLACE", hl = "Replace" },
+        ["Rx"] = { name = "REPLACE", hl = "Replace" },
+        ["Rv"] = { name = "V-REPLACE", hl = "Replace" },
+        ["Rvc"] = { name = "V-REPLACE", hl = "Replace" },
+        ["Rvx"] = { name = "V-REPLACE", hl = "Replace" },
+        ["c"] = { name = "COMMAND", hl = "Command" },
+        ["cv"] = { name = "EX", hl = "Command" },
+        ["ce"] = { name = "EX", hl = "Command" },
+        ["r"] = { name = "REPLACE", hl = "Normal" },
+        ["rm"] = { name = "MORE", hl = "Normal" },
+        ["r?"] = { name = "CONFIRM", hl = "Normal" },
+        ["!"] = { name = "SHELL", hl = "Normal" },
+        ["t"] = { name = "TERMINAL", hl = "Command" },
+    }
+
+    local mode = mode_settings[vim.fn.mode()] or {}
+    return table.concat({
+		"%#StatuslineMode" .. mode.hl .. "#" .. mode.name,
+		"%#StatuslineModeSeparator" .. mode.hl .. "#",
+	})
+end
+
+local render = function()
+    return table.concat({
+        get_mode() ..
+        "%#File# %f" .. "%#StatuslineFileSeparator#" ..
+        "%#Basic# %=" ..
+        "%#StatuslineFileSeparator#%#File#  %y %#StatuslineModeSeparatorNormal#%#StatuslineModeNormal# %l:%c "
+    })
+end
+
+_G.render = render
+vim.o.statusline = "%{%v:lua.render()%}"
+
 -- Keybinds
 local map = vim.keymap.set
 vim.g.mapleader = " "
 vim.g.maplocalleader = " "
 
-vim.api.nvim_create_autocmd('FileType', {
-  pattern = 'directory',
-  callback = function(args)
-      map('n', '', '<cmd>bdelete<CR>', { buffer = args.buf, desc = 'Close Directory' })
-      map('n', 'c', function()
-          local input = vim.fn.input('Create file: ')
-          vim.fn.jobstart({ 'touch', input })
-      end, { buffer = args.buf, desc = 'Create File' })
-      map('n', 'f', function()
-          local input = vim.fn.input('Create folder: ')
-          vim.fn.jobstart({ 'mkdir', input })
-      end, { buffer = args.buf, desc = 'Create File/Directory' })
-      map('n', 'd', function()
-          local input = vim.api.nvim_get_current_line()
-          vim.fn.jobstart({ 'rm', '-rf', input })
-      end, { buffer = args.buf, desc = 'Create File/Directory' })
-  end,
-})
-
-map({ 'n', 't' }, '<C-/>', '<CMD>Term<CR>', { desc = 'Toggle Terminal' })
+map({'n','t'}, '<C-/>', '<cmd>Term<cr>', { desc = 'Set Diagnistics to QFL'})
 map('n', '<leader>Q', function() vim.diagnostic.setqflist() end, { desc = 'Set Diagnistics to QFL'})
+map('n', '<Tab>', '<cmd>bn<cr>', { desc = 'Next Buffer'})
+map('n', '<S-tab>', '<cmd>bp<cr>', { desc = 'Previous Buffer'})
 map('n', '<leader>fp', function() vim.notify(vim.fn.expand("%:p")) end, { desc = 'Print Buffer Path' })
 map('n', '<leader>/', '<cmd>noh<cr>', { desc = 'Stop Search' })
 map('n', '<C-s>', '<cmd>w<CR>', { noremap = true, silent = true })
 map('n', '<C-S-s>', '<cmd>wa<CR>', { noremap = true, silent = true })
 map('n', '-', '<Plug>(nvim-dir-up)')
-map('n', '-', '<Plug>(nvim-dir-up)')
+map('n', '<C-n>', '<Plug>(nvim-dir-up)')
+
+map('n', '<C-,>', function()
+  local qflwin = vim.fn.getqflist( { winid = 0 }).winid
+  if qflwin == 0 then vim.cmd("copen") else vim.cmd("cclose") end
+end, { desc = 'Toggle QFL' })
+map('n', '<C-.>', function()
+  local locList = vim.fn.getloclist(0, { size = 0, winid = 0 })
+  if locList.size == 0 then print("No Location List") return end
+  if locList.winid == 0  then vim.cmd("lopen") else vim.cmd("lclose") end
+end, { desc = 'Toggle Location List' })
