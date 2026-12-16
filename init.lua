@@ -57,6 +57,7 @@ vim.api.nvim_set_hl(0, "@function", { fg = colors.sky, bg = bg })
 vim.api.nvim_set_hl(0, "Function", { fg = colors.sky, bg = bg })
 vim.api.nvim_set_hl(0, "@lsp.type.macro", { fg = colors.sky, bg = bg })
 vim.api.nvim_set_hl(0, "rustMacro", { fg = colors.sky, bg = bg })
+vim.api.nvim_set_hl(0, "@lsp.type.extensionMethod", { fg = colors.sky, bg = bg })
 
 -- Types
 vim.api.nvim_set_hl(0, "@type", { fg = colors.yellow, bg = bg })
@@ -106,7 +107,6 @@ vim.lsp.config['rust-analyzer'] = {
 vim.lsp.config['roslyn'] = {
   cmd = { 'roslyn-language-server', '--stdio' },
   filetypes = { 'cs' },
-  root_markers = { { '*.sln' } },
   settings = {
     ['csharp|background_analysis'] = {
       dotnet_analyzer_diagnostics_scope  = 'openFiles',
@@ -142,7 +142,57 @@ vim.lsp.config['roslyn'] = {
       dotnet_organize_imports_on_format = true,
     },
   },
+  root_dir = function(bufnr, on_dir)
+    local root = vim.fs.root(bufnr, function(name) return name:match('%.slnx?$') ~= nil end)
+      or vim.fs.root(bufnr, function(name) return name:match('%.csproj$') ~= nil end)
+    if root then on_dir(root) end
+  end,
+  on_init = function(client) Roslyn_target(client) end,
+  handlers = {
+    ['workspace/projectInitializationComplete'] = function (_, _, ctx)
+      vim.lsp.semantic_tokens.force_refresh()
+    end,
+  }
 }
+
+function Roslyn_target(client)
+  local function open(path)
+    if path:match('%.csproj$') then
+      ---@diagnostic disable-next-line: param-type-mismatch
+      client:notify('project/open', { projects = { vim.uri.from_fname(path) } })
+    else
+      ---@diagnostic disable-next-line: param-type-mismatch
+      client:notify('solution/open', { solution = vim.uri.from_fname(path) })
+    end
+  end
+
+  local options = vim.list_extend(
+    vim.fn.glob(client.root_dir .. '/*.sln', false, true),
+    vim.list_extend(
+      vim.fn.glob(client.root_dir .. '/*.slnx', false, true),
+      vim.fn.glob(client.root_dir .. '/*.csproj', false ,true)
+    )
+  )
+
+  if #options == 1 then return open(options[1]) end
+
+  vim.ui.select(
+    options, {
+      prompt = 'Pick Solution: ',
+      format_item = function(path) return vim.fs.basename(path) end,
+    },
+    function(choice)
+        if choice then open(choice) end
+    end)
+end
+
+vim.api.nvim_create_user_command('RoslynTarget', function()
+  local client = vim.lsp.get_clients({ name = 'roslyn', bufnr = 0})[1]
+  if not client then
+    return vim.notify('Roslyn is not attached', vim.log.levels.WARN)
+  end
+  Roslyn_target(client)
+end, { desc = 'Pick solution/project' })
 
 vim.lsp.config('nushell', {
     cmd = { 'nu', '--lsp' },
@@ -380,3 +430,6 @@ map('n', '<C-.>', function()
   if locList.size == 0 then print("No Location List") return end
   if locList.winid == 0  then vim.cmd("lopen") else vim.cmd("lclose") end
 end, { desc = 'Toggle Location List' })
+map('n', ',', function()
+  vim.api.nvim_buf_clear_namespace(0, vim.api.nvim_create_namespace('nvim.multicursor'), 0, -1)
+end, { desc = 'Clear multicursors' })
