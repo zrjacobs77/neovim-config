@@ -1,6 +1,8 @@
 -- Note: This config requires Neovim 0.13
+-- Note2: It is important to keep plugins and plugin specific things out of init.lua. That way the
+-- base config can be sent to other machines without internet access.
 
--- Auto complete
+-- Auto complete - TODO: auto complete still has annoying stuff in it.
 vim.o.completeopt = { "fuzzy", "menuone", "noselect", "popup" }
 
 -- Color Scheme
@@ -149,7 +151,8 @@ vim.lsp.config['roslyn'] = {
   end,
   on_init = function(client) Roslyn_target(client) end,
   handlers = {
-    ['workspace/projectInitializationComplete'] = function (_, _, ctx)
+    ['workspace/projectInitializationComplete'] = function ()
+      -- some times roslyn doesn't refresh properly if it didn't have the needed dlls
       vim.lsp.semantic_tokens.force_refresh()
     end,
   }
@@ -166,6 +169,7 @@ function Roslyn_target(client)
     end
   end
 
+  -- ew
   local options = vim.list_extend(
     vim.fn.glob(client.root_dir .. '/*.sln', false, true),
     vim.list_extend(
@@ -178,7 +182,7 @@ function Roslyn_target(client)
 
   vim.ui.select(
     options, {
-      prompt = 'Pick Solution: ',
+      prompt = 'Pick Solution/Project: ',
       format_item = function(path) return vim.fs.basename(path) end,
     },
     function(choice)
@@ -254,12 +258,13 @@ vim.api.nvim_create_autocmd('FileType', {
 
     -- Keymaps for the directory system
     local map = vim.keymap.set
+
     -- Escape closes the directory
     map('n', '<esc>', function() vim.api.nvim_win_set_buf(0, vim.fn.bufnr('#')) end, { buffer = args.buf, desc = 'Close Directory' })
-    map('n', 'l',    '<Plug>(nvim-dir-open)', { buffer = args.buf, desc = 'Close Directory' })
-    map('n', '<CR>', '<Plug>(nvim-dir-open)', { buffer = args.buf, desc = 'Close Directory' })
-    map('n', 'h',    '<Plug>(nvim-dir-up)',   { buffer = args.buf, desc = 'Close Directory' })
-    map('n', '-',    '<Plug>(nvim-dir-up)',   { buffer = args.buf, desc = 'Close Directory' })
+    map('n', 'l',    '<Plug>(nvim-dir-open)', { buffer = args.buf, desc = 'Open Directory' })
+    map('n', '<CR>', '<Plug>(nvim-dir-open)', { buffer = args.buf, desc = 'Open Directory' })
+    map('n', 'h',    '<Plug>(nvim-dir-up)',   { buffer = args.buf, desc = 'Back to Parent Directory' })
+    map('n', '-',    '<Plug>(nvim-dir-up)',   { buffer = args.buf, desc = 'Open Directory System' })
     map('n', 'c', function()
         local input = vim.fn.input('Create file: ')
         if input == nil or input == '' then return end
@@ -410,7 +415,7 @@ local map = vim.keymap.set
 vim.g.mapleader = " "
 vim.g.maplocalleader = " "
 
-map({'n','t'}, '<C-/>', '<cmd>Term<cr>', { desc = 'Set Diagnistics to QFL'})
+map({'n','t'}, '<C-/>', '<cmd>Term<cr>', { desc = 'Toggle Terminal'})
 map('n', '<leader>Q', function() vim.diagnostic.setqflist() end, { desc = 'Set Diagnistics to QFL'})
 map('n', '<Tab>', '<cmd>bn<cr>', { desc = 'Next Buffer'})
 map('n', '<S-tab>', '<cmd>bp<cr>', { desc = 'Previous Buffer'})
